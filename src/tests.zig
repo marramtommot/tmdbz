@@ -1,5 +1,6 @@
 const std = @import("std");
 
+const Testing = @import("client.zig").Testing;
 const Client = @import("client.zig").Client;
 const dotenv = @import("dotenv.zig");
 const types = @import("types.zig");
@@ -317,6 +318,32 @@ test "tv videos subresource url encodes include_video_language" {
     );
 }
 
+test "account details url encodes session and language" {
+    var client = initTestClient(.{ .language = "en-US" });
+    defer client.deinit();
+
+    const url = try client.testing().buildAccountDetailsUrl("abc123");
+    defer std.testing.allocator.free(url);
+
+    try std.testing.expectEqualStrings(
+        "https://api.themoviedb.org/3/account?session_id=abc123&language=en-US",
+        url,
+    );
+}
+
+test "account watchlist url encodes session page and language" {
+    var client = initTestClient(.{ .language = "en-US" });
+    defer client.deinit();
+
+    const url = try client.testing().buildAccountWatchlistUrl(42, "tv", "abc123", .{ .page = 3 });
+    defer std.testing.allocator.free(url);
+
+    try std.testing.expectEqualStrings(
+        "https://api.themoviedb.org/3/account/42/watchlist/tv?session_id=abc123&page=3&language=en-US",
+        url,
+    );
+}
+
 test "watch providers url encodes watch_region and language" {
     var client = initTestClient(.{ .language = "en-US" });
     defer client.deinit();
@@ -429,7 +456,7 @@ test "genre enrichment fills missing names from canonical genre list" {
         .{ .id = 12, .name = "Adventure" },
     };
 
-    Client.Testing.applyGenreNames(&target, &canonical);
+    Testing.applyGenreNames(&target, &canonical);
 
     try std.testing.expectEqualStrings("Action", target[0].name);
     try std.testing.expectEqualStrings("Adventure", target[1].name);
@@ -668,11 +695,11 @@ test "find response helper returns first id for each result kind" {
         .tv_season_results = &.{.{ .id = 7 }},
     };
 
-    try std.testing.expectEqual(@as(?u64, 603), Client.Testing.firstFindResultId(response, .movie));
-    try std.testing.expectEqual(@as(?u64, 287), Client.Testing.firstFindResultId(response, .person));
-    try std.testing.expectEqual(@as(?u64, 1399), Client.Testing.firstFindResultId(response, .tv));
-    try std.testing.expectEqual(@as(?u64, 42), Client.Testing.firstFindResultId(response, .tv_episode));
-    try std.testing.expectEqual(@as(?u64, 7), Client.Testing.firstFindResultId(response, .tv_season));
+    try std.testing.expectEqual(@as(?u64, 603), Testing.firstFindResultId(response, .movie));
+    try std.testing.expectEqual(@as(?u64, 287), Testing.firstFindResultId(response, .person));
+    try std.testing.expectEqual(@as(?u64, 1399), Testing.firstFindResultId(response, .tv));
+    try std.testing.expectEqual(@as(?u64, 42), Testing.firstFindResultId(response, .tv_episode));
+    try std.testing.expectEqual(@as(?u64, 7), Testing.firstFindResultId(response, .tv_season));
 }
 
 test "trending response parsing keeps mixed result fields" {

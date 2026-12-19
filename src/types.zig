@@ -33,6 +33,10 @@ pub const QueryParam = struct {
     value: []const u8,
 };
 
+pub const AccountQuery = struct {
+    page: ?u32 = null,
+};
+
 pub const SearchQuery = struct {
     include_adult: ?bool = null,
     page: ?u32 = null,
@@ -189,6 +193,40 @@ pub const SearchResult = struct {
 };
 
 pub const SearchResponse = PagedResponse(SearchResult);
+
+pub const AuthenticationRequestTokenResponse = struct {
+    success: bool = false,
+    expires_at: ?[]const u8 = null,
+    request_token: ?[]const u8 = null,
+};
+
+pub const AuthenticationSessionResponse = struct {
+    success: bool = false,
+    session_id: ?[]const u8 = null,
+};
+
+pub const AccountAvatarGravatar = struct {
+    hash: ?[]const u8 = null,
+};
+
+pub const AccountAvatarTmdb = struct {
+    avatar_path: ?[]const u8 = null,
+};
+
+pub const AccountAvatar = struct {
+    gravatar: ?AccountAvatarGravatar = null,
+    tmdb: ?AccountAvatarTmdb = null,
+};
+
+pub const AccountDetails = struct {
+    avatar: ?AccountAvatar = null,
+    id: u64 = 0,
+    include_adult: ?bool = null,
+    iso_639_1: ?[]const u8 = null,
+    iso_3166_1: ?[]const u8 = null,
+    name: ?[]const u8 = null,
+    username: ?[]const u8 = null,
+};
 
 pub const ListDates = struct {
     maximum: ?[]const u8 = null,

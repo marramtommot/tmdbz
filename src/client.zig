@@ -30,6 +30,9 @@ pub const Config = struct {
     series_search_base_url: []const u8 = "https://api.themoviedb.org/3/search/tv?",
     language: ?[]const u8 = null,
     include_image_language: ?[]const u8 = "en-US,null",
+    session_id: ?[]const u8 = null,
+    username: ?[]const u8 = null,
+    password: ?[]const u8 = null,
 };
 
 pub const Testing = struct {
@@ -99,6 +102,14 @@ pub const Testing = struct {
         return self.client.buildWatchProviderRegionsUrl();
     }
 
+    pub fn buildAccountDetailsUrl(self: @This(), session_id: []const u8) ![]u8 {
+        return self.client.buildAccountDetailsUrl(session_id);
+    }
+
+    pub fn buildAccountWatchlistUrl(self: @This(), account_id: u64, media_kind: []const u8, session_id: []const u8, query: types.AccountQuery) ![]u8 {
+        return self.client.buildAccountWatchlistUrl(account_id, media_kind, session_id, query);
+    }
+
     pub fn buildPeoplePopularUrl(self: @This(), options: types.SearchQuery) ![]u8 {
         return self.client.buildPeoplePopularUrl(options);
     }
@@ -165,6 +176,40 @@ const StaticBodyCache = struct {
     }
 };
 
+fn deinitOwnedAppendValues(
+    allocator: std.mem.Allocator,
+    append_values: *std.ArrayListUnmanaged([]const u8),
+    owned_append_values: *std.ArrayListUnmanaged([]u8),
+) void {
+    for (owned_append_values.items) |value| allocator.free(value);
+    owned_append_values.deinit(allocator);
+    append_values.deinit(allocator);
+}
+
+fn appendOwnedValue(
+    allocator: std.mem.Allocator,
+    append_values: *std.ArrayListUnmanaged([]const u8),
+    owned_append_values: *std.ArrayListUnmanaged([]u8),
+    value: []const u8,
+) !void {
+    const owned = try allocator.dupe(u8, value);
+    errdefer allocator.free(owned);
+    try owned_append_values.append(allocator, owned);
+    errdefer _ = owned_append_values.pop();
+    try append_values.append(allocator, owned);
+}
+
+fn appendOwnedValues(
+    allocator: std.mem.Allocator,
+    append_values: *std.ArrayListUnmanaged([]const u8),
+    owned_append_values: *std.ArrayListUnmanaged([]u8),
+    values: []const []const u8,
+) !void {
+    for (values) |value| {
+        try appendOwnedValue(allocator, append_values, owned_append_values, value);
+    }
+}
+
 fn DetailRequestImpl(comptime T: type, comptime AppendEnum: type) type {
     return struct {
         allocator: std.mem.Allocator,
@@ -172,14 +217,15 @@ fn DetailRequestImpl(comptime T: type, comptime AppendEnum: type) type {
         media_type: types.MediaType,
         id: u64,
         append_values: std.ArrayListUnmanaged([]const u8) = .empty,
+        owned_append_values: std.ArrayListUnmanaged([]u8) = .empty,
         include_image_language: ?[]const u8,
 
         pub fn deinit(self: *@This()) void {
-            self.append_values.deinit(self.allocator);
+            deinitOwnedAppendValues(self.allocator, &self.append_values, &self.owned_append_values);
         }
 
         pub fn appendRaw(self: *@This(), value: []const u8) !*@This() {
-            try self.append_values.append(self.allocator, value);
+            try appendOwnedValue(self.allocator, &self.append_values, &self.owned_append_values, value);
             return self;
         }
 
@@ -189,7 +235,7 @@ fn DetailRequestImpl(comptime T: type, comptime AppendEnum: type) type {
         }
 
         pub fn appendManyRaw(self: *@This(), values: []const []const u8) !*@This() {
-            try self.append_values.appendSlice(self.allocator, values);
+            try appendOwnedValues(self.allocator, &self.append_values, &self.owned_append_values, values);
             return self;
         }
 
@@ -254,13 +300,14 @@ const PersonRequestImpl = struct {
     client: *Client,
     person_id: u64,
     append_values: std.ArrayListUnmanaged([]const u8) = .empty,
+    owned_append_values: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(self: *PersonRequestImpl) void {
-        self.append_values.deinit(self.allocator);
+        deinitOwnedAppendValues(self.allocator, &self.append_values, &self.owned_append_values);
     }
 
     pub fn appendRaw(self: *PersonRequestImpl, value: []const u8) !*PersonRequestImpl {
-        try self.append_values.append(self.allocator, value);
+        try appendOwnedValue(self.allocator, &self.append_values, &self.owned_append_values, value);
         return self;
     }
 
@@ -270,7 +317,7 @@ const PersonRequestImpl = struct {
     }
 
     pub fn appendManyRaw(self: *PersonRequestImpl, values: []const []const u8) !*PersonRequestImpl {
-        try self.append_values.appendSlice(self.allocator, values);
+        try appendOwnedValues(self.allocator, &self.append_values, &self.owned_append_values, values);
         return self;
     }
 
@@ -316,14 +363,15 @@ const TvSeasonRequestImpl = struct {
     series_id: u64,
     season_number: u32,
     append_values: std.ArrayListUnmanaged([]const u8) = .empty,
+    owned_append_values: std.ArrayListUnmanaged([]u8) = .empty,
     include_image_language: ?[]const u8,
 
     pub fn deinit(self: *TvSeasonRequestImpl) void {
-        self.append_values.deinit(self.allocator);
+        deinitOwnedAppendValues(self.allocator, &self.append_values, &self.owned_append_values);
     }
 
     pub fn appendRaw(self: *TvSeasonRequestImpl, value: []const u8) !*TvSeasonRequestImpl {
-        try self.append_values.append(self.allocator, value);
+        try appendOwnedValue(self.allocator, &self.append_values, &self.owned_append_values, value);
         return self;
     }
 
@@ -333,7 +381,7 @@ const TvSeasonRequestImpl = struct {
     }
 
     pub fn appendManyRaw(self: *TvSeasonRequestImpl, values: []const []const u8) !*TvSeasonRequestImpl {
-        try self.append_values.appendSlice(self.allocator, values);
+        try appendOwnedValues(self.allocator, &self.append_values, &self.owned_append_values, values);
         return self;
     }
 
@@ -388,14 +436,15 @@ const TvEpisodeRequestImpl = struct {
     season_number: u32,
     episode_number: u32,
     append_values: std.ArrayListUnmanaged([]const u8) = .empty,
+    owned_append_values: std.ArrayListUnmanaged([]u8) = .empty,
     include_image_language: ?[]const u8,
 
     pub fn deinit(self: *TvEpisodeRequestImpl) void {
-        self.append_values.deinit(self.allocator);
+        deinitOwnedAppendValues(self.allocator, &self.append_values, &self.owned_append_values);
     }
 
     pub fn appendRaw(self: *TvEpisodeRequestImpl, value: []const u8) !*TvEpisodeRequestImpl {
-        try self.append_values.append(self.allocator, value);
+        try appendOwnedValue(self.allocator, &self.append_values, &self.owned_append_values, value);
         return self;
     }
 
@@ -405,7 +454,7 @@ const TvEpisodeRequestImpl = struct {
     }
 
     pub fn appendManyRaw(self: *TvEpisodeRequestImpl, values: []const []const u8) !*TvEpisodeRequestImpl {
-        try self.append_values.appendSlice(self.allocator, values);
+        try appendOwnedValues(self.allocator, &self.append_values, &self.owned_append_values, values);
         return self;
     }
 
@@ -457,6 +506,28 @@ const TvEpisodeRequestImpl = struct {
 pub const TvSeasonDetailsRequest = TvSeasonRequestImpl;
 pub const TvEpisodeDetailsRequest = TvEpisodeRequestImpl;
 
+pub const AuthenticationApi = groups.Authentication.Api(Client);
+pub const AccountApi = groups.Account.Api(Client);
+pub const SearchApi = groups.Search.Api(Client);
+pub const DiscoverApi = groups.Discover.Api(Client);
+pub const FindApi = groups.Find.Api(Client);
+pub const TrendingApi = groups.Trending.Api(Client);
+pub const WatchProvidersApi = groups.WatchProviders.Api(Client);
+pub const CollectionsApi = groups.Collections.Api(Client);
+pub const CompaniesApi = groups.Companies.Api(Client);
+pub const GenresApi = groups.Genres.Api(Client);
+pub const KeywordsApi = groups.Keywords.Api(Client);
+pub const MovieApi = groups.Movie.Api(Client);
+pub const TvApi = groups.Tv.Api(Client);
+pub const ConfigurationApi = groups.Configuration.Api(Client);
+pub const NetworksApi = groups.Networks.Api(Client);
+pub const ReviewsApi = groups.Reviews.Api(Client);
+pub const CertificationsApi = groups.Certifications.Api(Client);
+pub const ChangesApi = groups.Changes.Api(Client);
+pub const PeopleApi = groups.People.Api(Client);
+pub const TvSeasonsApi = groups.TvSeasons.Api(Client);
+pub const TvEpisodesApi = groups.TvEpisodes.Api(Client);
+
 pub const Client = struct {
     pub const Request = MovieDetailsRequest;
     pub const MovieRequest = MovieDetailsRequest;
@@ -493,6 +564,14 @@ pub const Client = struct {
 
     pub fn search(self: *Client) groups.Search.Api(Client) {
         return self.api(groups.Search.Api(Client));
+    }
+
+    pub fn authentication(self: *Client) groups.Authentication.Api(Client) {
+        return self.api(groups.Authentication.Api(Client));
+    }
+
+    pub fn account(self: *Client) groups.Account.Api(Client) {
+        return self.api(groups.Account.Api(Client));
     }
 
     pub fn discover(self: *Client) groups.Discover.Api(Client) {
@@ -756,6 +835,80 @@ pub const Client = struct {
     ) !std.json.Parsed(types.MovieListResponse) {
         const url = try self.buildMovieListUrl(list_kind, query);
         return try self.fetchJsonUrl(types.MovieListResponse, url);
+    }
+
+    pub fn createAuthenticationRequestToken(self: *Client) !std.json.Parsed(types.AuthenticationRequestTokenResponse) {
+        const url = try std.fmt.allocPrint(self.allocator, "{s}/authentication/token/new", .{api_base_url});
+        return try self.fetchJsonUrl(types.AuthenticationRequestTokenResponse, url);
+    }
+
+    pub fn validateAuthenticationRequestTokenWithLogin(
+        self: *Client,
+        username: []const u8,
+        password: []const u8,
+        request_token: []const u8,
+    ) !std.json.Parsed(types.AuthenticationRequestTokenResponse) {
+        const url = try std.fmt.allocPrint(self.allocator, "{s}/authentication/token/validate_with_login", .{api_base_url});
+        defer self.allocator.free(url);
+
+        const escaped_username = try escapeJsonString(self.allocator, username);
+        defer self.allocator.free(escaped_username);
+        const escaped_password = try escapeJsonString(self.allocator, password);
+        defer self.allocator.free(escaped_password);
+        const escaped_request_token = try escapeJsonString(self.allocator, request_token);
+        defer self.allocator.free(escaped_request_token);
+
+        const body = try std.fmt.allocPrint(
+            self.allocator,
+            "{{\"username\":\"{s}\",\"password\":\"{s}\",\"request_token\":\"{s}\"}}",
+            .{ escaped_username, escaped_password, escaped_request_token },
+        );
+        defer self.allocator.free(body);
+
+        const response = try self.postJson(url, body);
+        defer self.allocator.free(response);
+
+        return try self.parseJson(types.AuthenticationRequestTokenResponse, response);
+    }
+
+    pub fn createAuthenticationSession(self: *Client, request_token: []const u8) !std.json.Parsed(types.AuthenticationSessionResponse) {
+        const url = try std.fmt.allocPrint(self.allocator, "{s}/authentication/session/new", .{api_base_url});
+        defer self.allocator.free(url);
+
+        const escaped_request_token = try escapeJsonString(self.allocator, request_token);
+        defer self.allocator.free(escaped_request_token);
+        const body = try std.fmt.allocPrint(self.allocator, "{{\"request_token\":\"{s}\"}}", .{escaped_request_token});
+        defer self.allocator.free(body);
+
+        const response = try self.postJson(url, body);
+        defer self.allocator.free(response);
+
+        return try self.parseJson(types.AuthenticationSessionResponse, response);
+    }
+
+    pub fn fetchAccountDetails(self: *Client, session_id: []const u8) !std.json.Parsed(types.AccountDetails) {
+        const url = try self.buildAccountDetailsUrl(session_id);
+        return try self.fetchJsonUrl(types.AccountDetails, url);
+    }
+
+    pub fn fetchAccountWatchlistMovies(
+        self: *Client,
+        account_id: u64,
+        session_id: []const u8,
+        page: ?u32,
+    ) !std.json.Parsed(types.MovieListResponse) {
+        const url = try self.buildAccountWatchlistUrl(account_id, "movies", session_id, .{ .page = page });
+        return try self.fetchJsonUrl(types.MovieListResponse, url);
+    }
+
+    pub fn fetchAccountWatchlistTv(
+        self: *Client,
+        account_id: u64,
+        session_id: []const u8,
+        page: ?u32,
+    ) !std.json.Parsed(types.SearchResponse) {
+        const url = try self.buildAccountWatchlistUrl(account_id, "tv", session_id, .{ .page = page });
+        return try self.fetchJsonUrl(types.SearchResponse, url);
     }
 
     pub fn fetchTvList(
@@ -1177,7 +1330,11 @@ pub const Client = struct {
         });
     }
 
-    fn sendRequest(details_request: anytype) !@TypeOf(details_request.send()) {
+    fn SendResult(comptime RequestType: type) type {
+        return @typeInfo(@TypeOf(RequestType.send)).@"fn".return_type.?;
+    }
+
+    fn sendRequest(details_request: anytype) SendResult(@TypeOf(details_request)) {
         var mutable_request = details_request;
         defer mutable_request.deinit();
         return try mutable_request.send();
@@ -1186,7 +1343,7 @@ pub const Client = struct {
     fn sendRequestWithAppend(
         details_request: anytype,
         append_values: []const []const u8,
-    ) !@TypeOf(details_request.send()) {
+    ) SendResult(@TypeOf(details_request)) {
         var mutable_request = details_request;
         defer mutable_request.deinit();
         _ = try mutable_request.appendManyRaw(append_values);
@@ -1327,6 +1484,37 @@ pub const Client = struct {
         });
 
         if (result.status != .ok) return error.TMDBRequestFailed;
+
+        var list = response_body.toArrayList();
+        return try list.toOwnedSlice(self.allocator);
+    }
+
+    fn postJson(self: *Client, url: []const u8, body: []const u8) ![]u8 {
+        var response_body = std.Io.Writer.Allocating.init(self.allocator);
+        defer response_body.deinit();
+
+        const authorization = try std.fmt.allocPrint(
+            self.allocator,
+            auth_bearer_prefix ++ "{s}",
+            .{self.config.token},
+        );
+        defer self.allocator.free(authorization);
+
+        const result = try self.http_client.fetch(.{
+            .location = .{ .url = url },
+            .method = .POST,
+            .payload = body,
+            .response_writer = &response_body.writer,
+            .headers = .{
+                .content_type = .{ .override = "application/json" },
+            },
+            .extra_headers = &.{
+                .{ .name = accept_header_name, .value = accept_header_value },
+                .{ .name = authorization_header_name, .value = authorization },
+            },
+        });
+
+        if (result.status.class() != .success) return error.TMDBRequestFailed;
 
         var list = response_body.toArrayList();
         return try list.toOwnedSlice(self.allocator);
@@ -1626,6 +1814,39 @@ pub const Client = struct {
 
         var has_query = false;
         try writer.writer.writeAll(path_watch_provider_regions);
+        try self.writeOptionalLanguage(&writer.writer, &has_query);
+
+        var list = writer.toArrayList();
+        return try list.toOwnedSlice(self.allocator);
+    }
+
+    fn buildAccountDetailsUrl(self: *Client, session_id: []const u8) ![]u8 {
+        var writer = std.Io.Writer.Allocating.init(self.allocator);
+        errdefer writer.deinit();
+
+        var has_query = false;
+        try writer.writer.writeAll(api_base_url ++ "/account");
+        try writeQueryString(&writer.writer, &has_query, "session_id", session_id);
+        try self.writeOptionalLanguage(&writer.writer, &has_query);
+
+        var list = writer.toArrayList();
+        return try list.toOwnedSlice(self.allocator);
+    }
+
+    fn buildAccountWatchlistUrl(
+        self: *Client,
+        account_id: u64,
+        media_kind: []const u8,
+        session_id: []const u8,
+        query: types.AccountQuery,
+    ) ![]u8 {
+        var writer = std.Io.Writer.Allocating.init(self.allocator);
+        errdefer writer.deinit();
+
+        var has_query = false;
+        try writer.writer.print("{s}/account/{d}/watchlist/{s}", .{ api_base_url, account_id, media_kind });
+        try writeQueryString(&writer.writer, &has_query, "session_id", session_id);
+        try writeOptionalU32(&writer.writer, &has_query, "page", query.page);
         try self.writeOptionalLanguage(&writer.writer, &has_query);
 
         var list = writer.toArrayList();
@@ -1972,6 +2193,27 @@ pub const Client = struct {
         return results[0].id;
     }
 
+    fn escapeJsonString(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
+        var out = std.ArrayList(u8){};
+        defer out.deinit(allocator);
+
+        for (value) |c| switch (c) {
+            '\\' => try out.appendSlice(allocator, "\\\\"),
+            '"' => try out.appendSlice(allocator, "\\\""),
+            '\n' => try out.appendSlice(allocator, "\\n"),
+            '\r' => try out.appendSlice(allocator, "\\r"),
+            '\t' => try out.appendSlice(allocator, "\\t"),
+            else => {
+                if (c < 0x20) {
+                    try out.writer(allocator).print("\\u{X:0>4}", .{@as(u32, c)});
+                } else {
+                    try out.append(allocator, c);
+                }
+            },
+        };
+
+        return out.toOwnedSlice(allocator);
+    }
     fn writeExtraParams(writer: *std.Io.Writer, has_query: *bool, params: []const types.QueryParam) !void {
         for (params) |param| {
             try writeQueryString(writer, has_query, param.name, param.value);
@@ -2023,3 +2265,20 @@ pub const Client = struct {
         return std.ascii.isAlphanumeric(char) or char == '-' or char == '.' or char == '_' or char == '~';
     }
 };
+
+test "buildDetailsUrl escapes season append path" {
+    const allocator = std.testing.allocator;
+    var client = Client.init(allocator, .{
+        .token = "test-token",
+        .language = "it-IT",
+    });
+    defer client.deinit();
+
+    const url = try client.testing().buildDetailsUrl(.series, 42, &.{ "external_ids", "season/3" }, null);
+    defer allocator.free(url);
+
+    try std.testing.expectEqualStrings(
+        "https://api.themoviedb.org/3/tv/42?append_to_response=external_ids,season%2F3&language=it-IT",
+        url,
+    );
+}

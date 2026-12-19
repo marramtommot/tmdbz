@@ -1,3 +1,5 @@
+pub const Account = @import("account.zig");
+pub const Authentication = @import("authentication.zig");
 pub const Certifications = @import("certifications.zig");
 pub const Changes = @import("changes.zig");
 pub const Collections = @import("collections.zig");
