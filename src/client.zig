@@ -1,6 +1,5 @@
 const std = @import("std");
 
-const dotenv = @import("dotenv.zig");
 const groups = @import("groups.zig");
 const types = @import("types.zig");
 
@@ -541,10 +540,10 @@ pub const Client = struct {
     config: Config,
     static_cache: StaticBodyCache = .{},
 
-    pub fn init(allocator: std.mem.Allocator, config: Config) Client {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, config: Config) Client {
         return .{
             .allocator = allocator,
-            .http_client = .{ .allocator = allocator },
+            .http_client = .{ .io = io, .allocator = allocator },
             .config = config,
         };
     }
@@ -2194,7 +2193,7 @@ pub const Client = struct {
     }
 
     fn escapeJsonString(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
-        var out = std.ArrayList(u8){};
+        var out: std.ArrayList(u8) = .empty;
         defer out.deinit(allocator);
 
         for (value) |c| switch (c) {
@@ -2205,7 +2204,7 @@ pub const Client = struct {
             '\t' => try out.appendSlice(allocator, "\\t"),
             else => {
                 if (c < 0x20) {
-                    try out.writer(allocator).print("\\u{X:0>4}", .{@as(u32, c)});
+                    try out.print(allocator, "\\u{X:0>4}", .{@as(u32, c)});
                 } else {
                     try out.append(allocator, c);
                 }
@@ -2268,7 +2267,7 @@ pub const Client = struct {
 
 test "buildDetailsUrl escapes season append path" {
     const allocator = std.testing.allocator;
-    var client = Client.init(allocator, .{
+    var client = Client.init(std.testing.io, allocator, .{
         .token = "test-token",
         .language = "it-IT",
     });

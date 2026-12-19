@@ -2,7 +2,6 @@ const std = @import("std");
 
 const Testing = @import("client.zig").Testing;
 const Client = @import("client.zig").Client;
-const dotenv = @import("dotenv.zig");
 const types = @import("types.zig");
 
 const TestClientConfig = struct {
@@ -11,7 +10,7 @@ const TestClientConfig = struct {
 };
 
 fn initTestClient(config: TestClientConfig) Client {
-    return Client.init(std.testing.allocator, .{
+    return Client.init(std.testing.io, std.testing.allocator, .{
         .token = "token",
         .language = config.language,
         .include_image_language = config.include_image_language,
@@ -26,15 +25,13 @@ fn parseTestJson(comptime T: type, json: []const u8) !std.json.Parsed(T) {
 }
 
 fn loadIntegrationToken() ![]const u8 {
-    var env = try dotenv.load(std.testing.allocator, ".env");
-    defer env.deinit();
-
-    return env.get("TMDB_READ_ACCESS_TOKEN") orelse error.SkipZigTest;
+    if (std.testing.environ.getPosix("TMDBZ_LIVE_TESTS") == null) return error.SkipZigTest;
+    return std.testing.environ.getPosix("TMDB_READ_ACCESS_TOKEN") orelse error.SkipZigTest;
 }
 
 fn initIntegrationClient(language: ?[]const u8) !Client {
     const token = try loadIntegrationToken();
-    return Client.init(std.testing.allocator, .{
+    return Client.init(std.testing.io, std.testing.allocator, .{
         .token = token,
         .language = language,
     });
